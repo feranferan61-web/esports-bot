@@ -23,10 +23,12 @@ async function initDB() {
   try {
     await pool.query(`CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value JSONB)`);
     const res = await pool.query('SELECT value FROM kv_store WHERE key = $1', ['main_db']);
+    
     if (res.rows.length === 0) {
       await pool.query('INSERT INTO kv_store (key, value) VALUES ($1, $2)', ['main_db', JSON.stringify(memoryDB)]);
+      console.log('🆕 Utworzono nową bazę danych.');
     } else {
-      const loaded = res.rows[0].value;
+      const loaded = res.rows[0].value || {};
       memoryDB = {
         matches: loaded.matches || {},
         users: loaded.users || {},
@@ -40,10 +42,11 @@ async function initDB() {
         lastRankingDate: loaded.lastRankingDate || null,
         nextMatchId: loaded.nextMatchId || 1
       };
+      console.log('✅ Pomyślnie wczytano istniejące dane z bazy!');
     }
-    console.log('✅ Baza danych zainicjalizowana pomyślnie!');
   } catch (err) {
-    console.error('❌ Błąd inicjalizacji bazy danych:', err);
+    console.error('❌ BŁĄD KRYTYCZNY BAZY DANYCH. Przerywam start bota, aby chronić dane:', err);
+    process.exit(1); // Zatrzymuje aplikację zamiast nadpisywać bazę pustym stanem w razie awarii!
   }
 }
 
@@ -149,8 +152,7 @@ client.once('ready', async () => {
 
   console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
 });
-
-client.on('interactionCreate', async interaction => {
+ client.on('interactionCreate', async interaction => {
   try {
     await checkAndLockMatches();
 
@@ -261,8 +263,9 @@ client.on('interactionCreate', async interaction => {
         memoryDB.userChannels[user.id] = channel.id;
         await saveDB();
         return interaction.reply({ content: `Stworzono kanał: <#${channel.id}>`, ephemeral: true });
-          }
-          if (commandName === 'druzyny') {
+      }
+
+      if (commandName === 'druzyny') {
         const stage = options.getString('stage');
         const data = memoryDB.pickems.stages[stage];
         if (!data || !data.teams?.length) return interaction.reply({ content: 'Faza nieskonfigurowana.', ephemeral: true });
@@ -492,4 +495,4 @@ client.on('interactionCreate', async interaction => {
 });
 
 client.login(process.env.DISCORD_TOKEN);
-        
+            
