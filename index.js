@@ -1,10 +1,4 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // <--- DODAJ TO NA SAMYM POCZĄTKU PLIKU
-
-const { Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, REST, Routes, PermissionsBitField } = require('discord.js');
-const { Pool } = require('pg');
-const http = require('http');
-const slashCommands = require('./commands.js');
-// ... dalsza część kodu
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 const { Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, REST, Routes, PermissionsBitField } = require('discord.js');
 const { Pool } = require('pg');
@@ -15,6 +9,7 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
+
 
 let memoryDB = {
   matches: {},
