@@ -564,12 +564,9 @@ process.on('uncaughtException', err => {
 async function startBot() {
   console.log('Start: inicjalizacja bazy...');
   try {
-    await Promise.race([
-      initDB(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout bazy 10s')), 10000))
-    ]);
+    await initDB();
   } catch (err) {
-    console.error('Błąd przy initDB:', err.message || err);
+    console.error('Błąd przy initDB:', err);
   }
 
   client.once('ready', async () => {
@@ -598,9 +595,12 @@ async function startBot() {
 
   console.log('Start: logowanie do Discorda...');
   try {
-    await client.login(token);
+    await Promise.race([
+      client.login(token),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT_LOGIN_10S')), 10000))
+    ]);
   } catch (err) {
-    console.error('Błąd logowania do Discorda:', err);
+    console.error('Błąd logowania do Discorda:', err.message || err);
   }
 }
 
