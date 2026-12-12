@@ -562,9 +562,20 @@ process.on('uncaughtException', err => {
 });
 
 async function startBot() {
-  await initDB();
+  console.log('1️⃣ Startuję bota...');
+
+  try {
+    console.log('2️⃣ Łączę się z bazą danych...');
+    await Promise.race([
+      initDB(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout połączenia z bazą (15s)')), 15000))
+    ]);
+  } catch (err) {
+    console.error('❌ Problem z bazą przy starcie:', err.message);
+  }
 
   client.once('ready', async () => {
+    console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
     const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
     try {
       await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: slashCommands });
@@ -577,8 +588,6 @@ async function startBot() {
       await checkAndLockMatches();
       await checkDailyRanking();
     }, 60000);
-
-    console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
   });
 
   if (!process.env.DISCORD_TOKEN) {
@@ -586,6 +595,7 @@ async function startBot() {
     return;
   }
 
+  console.log('3️⃣ Loguję się do Discorda...');
   try {
     await client.login(process.env.DISCORD_TOKEN);
   } catch (err) {
@@ -594,4 +604,4 @@ async function startBot() {
 }
 
 startBot();
-          
+
