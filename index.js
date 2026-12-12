@@ -1,6 +1,18 @@
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
-const { Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, REST, Routes, PermissionsBitField } = require('discord.js');
+const {
+  Client,
+  GatewayIntentBits,
+  EmbedBuilder,
+  ActionRowBuilder,
+  StringSelectMenuBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  REST,
+  Routes,
+  PermissionsBitField
+} = require('discord.js');
 const { Pool } = require('pg');
 const http = require('http');
 const slashCommands = require('./commands.js');
@@ -9,7 +21,6 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
-
 
 let memoryDB = {
   matches: {},
@@ -26,7 +37,7 @@ async function initDB() {
   try {
     await pool.query(`CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value JSONB)`);
     const res = await pool.query('SELECT value FROM kv_store WHERE key = $1', ['main_db']);
-    
+
     if (res.rows.length === 0) {
       await pool.query('INSERT INTO kv_store (key, value) VALUES ($1, $2)', ['main_db', JSON.stringify(memoryDB)]);
       console.log('🆕 Utworzono nową bazę danych.');
@@ -49,7 +60,7 @@ async function initDB() {
     }
   } catch (err) {
     console.error('❌ BŁĄD KRYTYCZNY BAZY DANYCH. Przerywam start bota, aby chronić dane:', err);
-    process.exit(1); // Zatrzymuje aplikację zamiast nadpisywać bazę pustym stanem w razie awarii!
+    process.exit(1);
   }
 }
 
@@ -75,7 +86,7 @@ const client = new Client({
 });
 
 function getWarsawDate() {
-  const nowStr = new Date().toLocaleString("en-US", { timeZone: "Europe/Warsaw" });
+  const nowStr = new Date().toLocaleString('en-US', { timeZone: 'Europe/Warsaw' });
   return new Date(nowStr);
 }
 
@@ -113,11 +124,13 @@ async function checkDailyRanking() {
     try {
       const channel = await client.channels.fetch(memoryDB.rankingChannelId);
       if (channel) {
-        const sorted = Object.entries(memoryDB.users).sort((a, b) => (b[1].points || 0) - (a[1].points || 0)).slice(0, 10);
-        
+        const sorted = Object.entries(memoryDB.users)
+          .sort((a, b) => (b[1].points || 0) - (a[1].points || 0))
+          .slice(0, 10);
+
         let desc = sorted.length === 0 ? 'Ranking jest pusty.' : '';
-        sorted.forEach(([id, data], i) => { 
-          desc += `**${i + 1}.** <@${id}> — **${data.points || 0} pkt**\n`; 
+        sorted.forEach(([id, data], i) => {
+          desc += `**${i + 1}.** <@${id}> — **${data.points || 0} pkt**\n`;
         });
 
         const embed = new EmbedBuilder()
@@ -127,7 +140,7 @@ async function checkDailyRanking() {
           .setTimestamp();
 
         await channel.send({ embeds: [embed] });
-        
+
         memoryDB.lastRankingDate = currentDateStr;
         await saveDB();
         console.log('✅ Wysłano codzienny ranking automatycznie.');
@@ -138,7 +151,7 @@ async function checkDailyRanking() {
   }
 }
 
-client.once('ready', async () => {
+client.once('clientReady', async () => {
   await initDB();
   const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
   try {
@@ -147,7 +160,7 @@ client.once('ready', async () => {
   } catch (err) {
     console.error('❌ Błąd rejestracji komend:', err);
   }
-  
+
   setInterval(async () => {
     await checkAndLockMatches();
     await checkDailyRanking();
@@ -155,7 +168,8 @@ client.once('ready', async () => {
 
   console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
 });
- client.on('interactionCreate', async interaction => {
+
+client.on('interactionCreate', async interaction => {
   try {
     await checkAndLockMatches();
 
@@ -189,13 +203,19 @@ client.once('ready', async () => {
         const selectOptions = [];
         for (const [mId, m] of Object.entries(memoryDB.matches)) {
           if (m.locked) continue;
-          selectOptions.push({ label: `Mecz ID ${mId}: ${m.details} (${m.format})`, value: `bet_match_${mId}` });
+          selectOptions.push({
+            label: `Mecz ID ${mId}: ${m.details} (${m.format})`.slice(0, 100),
+            value: `bet_match_${mId}`
+          });
         }
         if (selectOptions.length === 0) {
           return interaction.reply({ content: 'Brak dostępnych meczów do typowania.', ephemeral: true });
         }
         const row = new ActionRowBuilder().addComponents(
-          new StringSelectMenuBuilder().setCustomId('select_match_menu').setPlaceholder('Wybierz mecz...').addOptions(selectOptions)
+          new StringSelectMenuBuilder()
+            .setCustomId('select_match_menu')
+            .setPlaceholder('Wybierz mecz...')
+            .addOptions(selectOptions.slice(0, 25))
         );
         return interaction.reply({ content: 'Wybierz mecz:', components: [row], ephemeral: true });
       }
@@ -206,11 +226,24 @@ client.once('ready', async () => {
         if (!userBets || Object.keys(userBets).length === 0) {
           return interaction.reply({ content: 'Nie masz jeszcze typów.', ephemeral: true });
         }
-        let desc = '### Twoje typy:\n';
-        for (const [mId, b] of Object.entries(userBets)) {
+        const entries = Object.entries(userBets);
+        let desc = '### Twoje typy (od najnowszych):\n';
+        let hiddenCount = 0;
+
+        for (const [mId, b] of entries.reverse()) {
           const match = memoryDB.matches[mId];
-          desc += `• **${match ? match.details : 'Mecz ' + mId}** -> ${b.winner} (${b.score})\n`;
+          const line = `• **${match ? match.details : 'Mecz ' + mId}** -> ${b.winner} (${b.score})\n`;
+          if (desc.length + line.length + 60 > 1950) {
+            hiddenCount++;
+            continue;
+          }
+          desc += line;
         }
+
+        if (hiddenCount > 0) {
+          desc += `\n*...oraz ${hiddenCount} starszych typów ukrytych dla zmieszczenia w limicie wiadomości.*`;
+        }
+
         return interaction.reply({ content: desc, ephemeral: true });
       }
 
@@ -229,10 +262,14 @@ client.once('ready', async () => {
       }
 
       if (commandName === 'ranking') {
-        const sorted = Object.entries(memoryDB.users).sort((a, b) => (b[1].points || 0) - (a[1].points || 0)).slice(0, 10);
+        const sorted = Object.entries(memoryDB.users)
+          .sort((a, b) => (b[1].points || 0) - (a[1].points || 0))
+          .slice(0, 10);
         if (sorted.length === 0) return interaction.reply({ content: 'Ranking jest pusty.', ephemeral: true });
         let desc = '';
-        sorted.forEach(([id, data], i) => { desc += `${i + 1}. <@${id}> — ${data.points || 0} pkt\n`; });
+        sorted.forEach(([id, data], i) => {
+          desc += `${i + 1}. <@${id}> — ${data.points || 0} pkt\n`;
+        });
         return interaction.reply({ embeds: [new EmbedBuilder().setTitle('TOP 10').setDescription(desc)] });
       }
 
@@ -272,13 +309,13 @@ client.once('ready', async () => {
         const stage = options.getString('stage');
         const data = memoryDB.pickems.stages[stage];
         if (!data || !data.teams?.length) return interaction.reply({ content: 'Faza nieskonfigurowana.', ephemeral: true });
-        return interaction.reply({ content: data.teams.join(', ') });
+        return interaction.reply({ content: data.teams.join(', ').slice(0, 1950) });
       }
 
       if (commandName === 'pickem') {
         const stage = options.getString('stage');
         const data = memoryDB.pickems.stages[stage];
-        
+
         if (data?.locked || memoryDB.pickems?.stages?.[stage]?.locked) {
           return interaction.reply({ content: '❌ Ta faza została zamknięta przez administratora. Nie można już zmieniać typów.', ephemeral: true });
         }
@@ -286,7 +323,7 @@ client.once('ready', async () => {
         const isPlayoffs = stage === 'playoffs';
         const modal = new ModalBuilder()
           .setCustomId(`modal_pickem_${stage}`)
-          .setTitle(isPlayoffs ? 'Pick\'Em: Play-offy' : `Pick'Em ${stage.toUpperCase()}`);
+          .setTitle(isPlayoffs ? "Pick'Em: Play-offy" : `Pick'Em ${stage.toUpperCase()}`);
 
         if (isPlayoffs) {
           modal.addComponents(
@@ -316,13 +353,22 @@ client.once('ready', async () => {
       }
 
       if (commandName === 'dodajmecz') {
-        const tA = options.getString('druzyna_a'), tB = options.getString('druzyna_b'), fmt = options.getString('format');
+        const tA = options.getString('druzyna_a'),
+          tB = options.getString('druzyna_b'),
+          fmt = options.getString('format');
         const closeDate = parseWarsawDate(options.getString('data_zamkniecia'));
         if (!closeDate) return interaction.reply({ content: 'Błędna data (DD-MM-YYYY HH:mm).', ephemeral: true });
-        
+
         const mId = memoryDB.nextMatchId.toString();
         memoryDB.nextMatchId += 1;
-        memoryDB.matches[mId] = { details: `${tA} vs ${tB}`, teamA: tA, teamB: tB, format: fmt, closeDate: closeDate.toISOString(), locked: false };
+        memoryDB.matches[mId] = {
+          details: `${tA} vs ${tB}`,
+          teamA: tA,
+          teamB: tB,
+          format: fmt,
+          closeDate: closeDate.toISOString(),
+          locked: false
+        };
         await saveDB();
         return interaction.reply({ content: `Dodano mecz ID ${mId}` });
       }
@@ -338,7 +384,10 @@ client.once('ready', async () => {
         const dStr = options.getString('data_zamkniecia');
         if (dStr) {
           const d = parseWarsawDate(dStr);
-          if (d) { m.closeDate = d.toISOString(); m.locked = false; }
+          if (d) {
+            m.closeDate = d.toISOString();
+            m.locked = false;
+          }
         }
         await saveDB();
         return interaction.reply({ content: `Zaktualizowano mecz ID ${mId}` });
@@ -361,7 +410,9 @@ client.once('ready', async () => {
         for (const [uId, bets] of Object.entries(memoryDB.bets)) {
           const b = bets[mId];
           if (!b) continue;
-          if (!memoryDB.users[uId]) memoryDB.users[uId] = { points: 0, matchStats: { total: 0, correct: 0 }, pickemStats: { total: 0, correct: 0 } };
+          if (!memoryDB.users[uId]) {
+            memoryDB.users[uId] = { points: 0, matchStats: { total: 0, correct: 0 }, pickemStats: { total: 0, correct: 0 } };
+          }
           memoryDB.users[uId].matchStats.total++;
           if (b.winner.trim().toLowerCase() === winner) {
             if (b.score.trim().replace(/\s+/g, '') === score) {
@@ -441,61 +492,4 @@ client.once('ready', async () => {
         }
 
         await saveDB();
-        return interaction.reply({ content: `Rozliczono Pick'Em dla ${stage} i zaktualizowano statystyki!` });
-      }
-
-      if (commandName === 'resetranking') {
-        memoryDB.users = {};
-        await saveDB();
-        return interaction.reply({ content: 'Zresetowano ranking.', ephemeral: true });
-      }
-    } else if (interaction.isStringSelectMenu()) {
-      if (interaction.customId === 'select_match_menu') {
-        const mId = interaction.values[0].replace('bet_match_', '');
-        const match = memoryDB.matches[mId];
-        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: true });
-        
-        const modal = new ModalBuilder()
-          .setCustomId(`modal_bet_${mId}`)
-          .setTitle(`Obstaw: ${match.details}`);
-
-        modal.addComponents(
-          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('b_winner').setLabel(`Zwycięzca (${match.teamA}/${match.teamB})`).setStyle(TextInputStyle.Short).setRequired(true)),
-          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('b_score').setLabel(`Wynik (${match.format})`).setStyle(TextInputStyle.Short).setRequired(true))
-        );
-
-        return await interaction.showModal(modal);
-      }
-    } else if (interaction.isModalSubmit()) {
-      if (interaction.customId.startsWith('modal_bet_')) {
-        const mId = interaction.customId.replace('modal_bet_', '');
-        const match = memoryDB.matches[mId];
-        if (!match || match.locked) return interaction.reply({ content: 'Mecz zablokowany.', ephemeral: true });
-        const winner = interaction.fields.getTextInputValue('b_winner').trim();
-        const score = interaction.fields.getTextInputValue('b_score').trim();
-        if (!memoryDB.bets[interaction.user.id]) memoryDB.bets[interaction.user.id] = {};
-        memoryDB.bets[interaction.user.id][mId] = { winner, score };
-        await saveDB();
-        return interaction.reply({ content: 'Zapisano typ!', ephemeral: true });
-      }
-      if (interaction.customId.startsWith('modal_pickem_')) {
-        const stage = interaction.customId.replace('modal_pickem_', '');
-        if (memoryDB.pickems?.stages?.[stage]?.locked) {
-          return interaction.reply({ content: '❌ Ta faza jest już zamknięta!', ephemeral: true });
-        }
-        const t30 = interaction.fields.getTextInputValue('p_30').trim();
-        const t03 = interaction.fields.getTextInputValue('p_03').trim();
-        const tAdv = interaction.fields.getTextInputValue('p_adv').trim();
-        if (!memoryDB.pickems.userPicks[interaction.user.id]) memoryDB.pickems.userPicks[interaction.user.id] = {};
-        memoryDB.pickems.userPicks[interaction.user.id][stage] = { threeZero: t30, zeroThree: t03, advancing: tAdv };
-        await saveDB();
-        return interaction.reply({ content: 'Zapisano Pick\'Em!', ephemeral: true });
-      }
-    }
-  } catch (err) {
-    console.error('Błąd:', err);
-  }
-});
-
-client.login(process.env.DISCORD_TOKEN);
-            
+        return interaction.reply({ content: `Rozl
