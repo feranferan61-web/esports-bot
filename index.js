@@ -1,4 +1,4 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
 
 const {
   Client,
@@ -598,14 +598,10 @@ async function startBot() {
 
   console.log('Start: logowanie do Discorda...');
   try {
-    await Promise.race([
-      client.login(token),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout logowania do Discorda 15s')), 15000))
-    ]);
+    await client.login(token);
   } catch (err) {
-    console.error('Błąd logowania do Discorda:', err.message || err);
+    console.error('Błąd logowania do Discorda:', err);
   }
 }
 
 startBot();
-              
