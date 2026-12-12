@@ -165,7 +165,6 @@ client.once('clientReady', async () => {
     await checkAndLockMatches();
     await checkDailyRanking();
   }, 60000);
-
   console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
 });
 
@@ -324,8 +323,7 @@ client.on('interactionCreate', async interaction => {
         const modal = new ModalBuilder()
           .setCustomId(`modal_pickem_${stage}`)
           .setTitle(isPlayoffs ? "Pick'Em: Play-offy" : `Pick'Em ${stage.toUpperCase()}`);
-
-        if (isPlayoffs) {
+      if (isPlayoffs) {
           modal.addComponents(
             new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('p_30').setLabel('4 Zwycięzców Ćwierćfinałów').setStyle(TextInputStyle.Paragraph).setRequired(true)),
             new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('p_03').setLabel('2 Zwycięzców Półfinałów').setStyle(TextInputStyle.Short).setRequired(true)),
@@ -492,4 +490,93 @@ client.on('interactionCreate', async interaction => {
         }
 
         await saveDB();
-        return interaction.reply({ content: `Rozl
+        return interaction.reply({ content: `Rozliczono Pick'Em dla ${stage} i zaktualizowano statystyki!` });
+      }
+
+      if (commandName === 'resetranking') {
+        memoryDB.users = {};
+        await saveDB();
+        return interaction.reply({ content: 'Zresetowano ranking.', ephemeral: true });
+      }
+    } else if (interaction.isStringSelectMenu()) {
+      if (interaction.customId === 'select_match_menu') {
+        const mId = interaction.values[0].replace('bet_match_', '');
+        const match = memoryDB.matches[mId];
+        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: true });
+
+        const modal = new ModalBuilder()
+          .setCustomId(`modal_bet_${mId}`)
+          .setTitle(`Typ: ${match.details}`.slice(0, 45))
+          .addComponents(
+            new ActionRowBuilder().addComponents(
+              new TextInputBuilder()
+                .setCustomId('bet_winner')
+                .setLabel('Zwycięzca meczu')
+                .setStyle(TextInputStyle.Short)
+                .setRequired(true)
+            ),
+            new ActionRowBuilder().addComponents(
+              new TextInputBuilder()
+                .setCustomId('bet_score')
+                .setLabel('Wynik (np. 2:0, 2:1)')
+                .setStyle(TextInputStyle.Short)
+                .setRequired(true)
+            )
+          );
+        return await interaction.showModal(modal);
+      }
+    } else if (interaction.isModalSubmit()) {
+      if (interaction.customId.startsWith('modal_bet_')) {
+        const mId = interaction.customId.replace('modal_bet_', '');
+        const match = memoryDB.matches[mId];
+        if (!match || match.locked) {
+          return interaction.reply({ content: '❌ Ten mecz jest już zamknięty.', ephemeral: true });
+        }
+        const winner = interaction.fields.getTextInputValue('bet_winner').trim();
+        const score = interaction.fields.getTextInputValue('bet_score').trim();
+        const userId = interaction.user.id;
+
+        if (!memoryDB.bets[userId]) memoryDB.bets[userId] = {};
+        memoryDB.bets[userId][mId] = { winner, score };
+        await saveDB();
+
+        return interaction.reply({
+          content: `✅ Zapisano typ na **${match.details}**: **${winner}** (${score})`,
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId.startsWith('modal_pickem_')) {
+        const stage = interaction.customId.replace('modal_pickem_', '');
+        const userId = interaction.user.id;
+        if (!memoryDB.pickems.userPicks[userId]) memoryDB.pickems.userPicks[userId] = {};
+        memoryDB.pickems.userPicks[userId][stage] = {
+          threeZero: interaction.fields.getTextInputValue('p_30').trim(),
+          zeroThree: interaction.fields.getTextInputValue('p_03').trim(),
+          advancing: interaction.fields.getTextInputValue('p_adv').trim()
+        };
+        await saveDB();
+
+        return interaction.reply({
+          content: `✅ Zapisano Twoje typy Pick'Em dla fazy **${stage.toUpperCase()}**!`,
+          ephemeral: true
+        });
+      }
+    }
+  } catch (err) {
+    console.error('❌ Błąd obsługi interakcji:', err);
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.reply({ content: '❌ Wystąpił błąd podczas wykonywania tej akcji.', ephemeral: true }).catch(() => {});
+    }
+  }
+});
+
+process.on('unhandledRejection', err => {
+  console.error('❌ Nieobsłużone odrzucenie Promise:', err);
+});
+
+process.on('uncaughtException', err => {
+  console.error('❌ Nieobsłużony wyjątek:', err);
+});
+
+client.login(process.env.DISCORD_TOKEN);
