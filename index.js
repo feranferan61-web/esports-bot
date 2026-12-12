@@ -562,7 +562,15 @@ process.on('uncaughtException', err => {
 });
 
 async function startBot() {
-  await initDB();
+  console.log('Start: inicjalizacja bazy...');
+  try {
+    await Promise.race([
+      initDB(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout bazy 10s')), 10000))
+    ]);
+  } catch (err) {
+    console.error('Błąd przy initDB:', err.message || err);
+  }
 
   client.once('ready', async () => {
     console.log(`Bot ${client.user.tag} jest gotowy.`);
@@ -585,6 +593,7 @@ async function startBot() {
     return;
   }
 
+  console.log('Start: logowanie do Discorda...');
   try {
     await client.login(process.env.DISCORD_TOKEN);
   } catch (err) {
@@ -593,4 +602,3 @@ async function startBot() {
 }
 
 startBot();
-          
