@@ -59,8 +59,8 @@ async function initDB() {
       console.log('✅ Pomyślnie wczytano istniejące dane z bazy!');
     }
   } catch (err) {
-    console.error('❌ BŁĄD KRYTYCZNY BAZY DANYCH. Przerywam start bota, aby chronić dane:', err);
-    process.exit(1);
+    console.error('❌ BŁĄD KRYTYCZNY BAZY DANYCH:', err);
+    throw err;
   }
 }
 
@@ -149,7 +149,8 @@ async function checkDailyRanking() {
       console.error('❌ Błąd wysyłania codziennego rankingu:', err);
     }
   }
-                                                }
+}
+
 client.on('interactionCreate', async interaction => {
   try {
     await checkAndLockMatches();
@@ -320,8 +321,9 @@ client.on('interactionCreate', async interaction => {
           );
         }
         return interaction.showModal(modal);
-          }
-                  if (commandName === 'zamknijpickem') {
+      }
+
+      if (commandName === 'zamknijpickem') {
         const stage = options.getString('stage');
         if (!memoryDB.pickems.stages[stage]) {
           memoryDB.pickems.stages[stage] = { locked: true, teams: [] };
@@ -484,8 +486,7 @@ client.on('interactionCreate', async interaction => {
       if (interaction.customId === 'select_match_menu') {
         const mId = interaction.values[0].replace('bet_match_', '');
         const match = memoryDB.matches[mId];
-        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: true });
-
+        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: 
         const modal = new ModalBuilder()
           .setCustomId(`modal_bet_${mId}`)
           .setTitle(`Typ: ${match.details}`.slice(0, 45))
@@ -603,5 +604,4 @@ async function startBot() {
   }
 }
 
-startBot();
-
+startBot();                                                      
