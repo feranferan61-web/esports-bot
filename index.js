@@ -35,12 +35,12 @@ let memoryDB = {
 
 async function initDB() {
   try {
-    await pool.query(`CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value JSONB)`);
+    await pool.query('CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value JSONB)');
     const res = await pool.query('SELECT value FROM kv_store WHERE key = $1', ['main_db']);
 
     if (res.rows.length === 0) {
       await pool.query('INSERT INTO kv_store (key, value) VALUES ($1, $2)', ['main_db', JSON.stringify(memoryDB)]);
-      console.log('🆕 Utworzono nową bazę danych.');
+      console.log('Utworzono nową bazę danych.');
     } else {
       const loaded = res.rows[0].value || {};
       memoryDB = {
@@ -56,11 +56,10 @@ async function initDB() {
         lastRankingDate: loaded.lastRankingDate || null,
         nextMatchId: loaded.nextMatchId || 1
       };
-      console.log('✅ Pomyślnie wczytano istniejące dane z bazy!');
+      console.log('Wczytano dane z bazy.');
     }
   } catch (err) {
-    console.error('❌ BŁĄD KRYTYCZNY BAZY DANYCH:', err);
-    throw err;
+    console.error('Błąd połączenia z bazą danych:', err);
   }
 }
 
@@ -71,7 +70,7 @@ async function saveDB() {
       ['main_db', JSON.stringify(memoryDB)]
     );
   } catch (err) {
-    console.error('❌ Błąd zapisu bazy:', err);
+    console.error('Błąd zapisu bazy:', err);
   }
 }
 
@@ -105,7 +104,7 @@ function parseWarsawDate(dateStr) {
 async function checkAndLockMatches() {
   const now = getWarsawDate();
   let changed = false;
-  for (const [mId, m] of Object.entries(memoryDB.matches)) {
+  for (const [, m] of Object.entries(memoryDB.matches)) {
     if (!m.locked && m.closeDate && now >= new Date(m.closeDate)) {
       m.locked = true;
       changed = true;
@@ -134,7 +133,7 @@ async function checkDailyRanking() {
         });
 
         const embed = new EmbedBuilder()
-          .setTitle('🏆 Codzienny Ranking PGL Major Singapore 2026')
+          .setTitle('Codzienny Ranking PGL Major Singapore 2026')
           .setDescription(desc)
           .setColor('#0099ff')
           .setTimestamp();
@@ -143,10 +142,10 @@ async function checkDailyRanking() {
 
         memoryDB.lastRankingDate = currentDateStr;
         await saveDB();
-        console.log('✅ Wysłano codzienny ranking automatycznie.');
+        console.log('Wysłano codzienny ranking.');
       }
     } catch (err) {
-      console.error('❌ Błąd wysyłania codziennego rankingu:', err);
+      console.error('Błąd wysyłania codziennego rankingu:', err);
     }
   }
 }
@@ -161,21 +160,20 @@ client.on('interactionCreate', async interaction => {
       if (commandName === 'mojpickem') {
         const stage = options.getString('stage');
         const userId = interaction.user.id;
-        const userStages = memoryDB.pickems?.userPicks?.[userId];
-        const userPick = userStages ? userStages[stage] : null;
+        const userPick = memoryDB.pickems?.userPicks?.[userId]?.[stage] || null;
 
         if (!userPick) {
-          return interaction.reply({ content: `📋 Nie masz jeszcze zapisanych typów Pick'Em dla fazy **${stage.toUpperCase()}**.`, ephemeral: true });
+          return interaction.reply({ content: `Nie masz jeszcze zapisanych typów Pick'Em dla fazy **${stage.toUpperCase()}**.`, ephemeral: true });
         }
 
         const isPlayoffs = stage === 'playoffs';
         const embed = new EmbedBuilder()
-          .setTitle(`🎯 Twoje typy Pick'Em: ${stage.toUpperCase()}`)
+          .setTitle(`Twoje typy Pick'Em: ${stage.toUpperCase()}`)
           .setColor('#0099ff')
           .addFields(
-            { name: isPlayoffs ? '🥊 Ćwierćfinaliści (4)' : '🔥 Bilans 3-0', value: userPick.threeZero || 'Brak', inline: false },
-            { name: isPlayoffs ? '⚔️ Półfinaliści (2)' : '❌ Bilans 0-3', value: userPick.zeroThree || 'Brak', inline: false },
-            { name: isPlayoffs ? '🏆 Zwycięzca turnieju (1)' : '🛡️ Awans do kolejnej fazy', value: userPick.advancing || 'Brak', inline: false }
+            { name: isPlayoffs ? 'Ćwierćfinaliści (4)' : 'Bilans 3-0', value: userPick.threeZero || 'Brak', inline: false },
+            { name: isPlayoffs ? 'Półfinaliści (2)' : 'Bilans 0-3', value: userPick.zeroThree || 'Brak', inline: false },
+            { name: isPlayoffs ? 'Zwycięzca turnieju (1)' : 'Awans do kolejnej fazy', value: userPick.advancing || 'Brak', inline: false }
           );
 
         return interaction.reply({ embeds: [embed], ephemeral: true });
@@ -238,7 +236,7 @@ client.on('interactionCreate', async interaction => {
         const pickemAcc = pStats.total > 0 ? ((pStats.correct / pStats.total) * 100).toFixed(1) : 0;
 
         return interaction.reply({
-          content: `📊 **Twój Profil Typera:**\n🏆 Łączne punkty: **${u.points} pkt**\n\n📆 **Mecze:**\n• Obstawione: **${mStats.total}**\n• Trafione: **${mStats.correct}**\n• Skuteczność: **${matchAcc}%**\n\n🛡️ **Pick'Em:**\n• Obstawione typy: **${pStats.total}**\n• Trafione typy: **${pStats.correct}**\n• Skuteczność: **${pickemAcc}%**`,
+          content: `**Twój Profil Typera:**\nŁączne punkty: **${u.points} pkt**\n\n**Mecze:**\n• Obstawione: **${mStats.total}**\n• Trafione: **${mStats.correct}**\n• Skuteczność: **${matchAcc}%**\n\n**Pick'Em:**\n• Obstawione typy: **${pStats.total}**\n• Trafione typy: **${pStats.correct}**\n• Skuteczność: **${pickemAcc}%**`,
           ephemeral: true
         });
       }
@@ -257,12 +255,12 @@ client.on('interactionCreate', async interaction => {
 
       if (commandName === 'ustaw_kanal_rankingu') {
         if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
-          return interaction.reply({ content: '❌ Brak uprawnień administratora!', ephemeral: true });
+          return interaction.reply({ content: 'Brak uprawnień administratora.', ephemeral: true });
         }
         const channel = options.getChannel('kanal');
         memoryDB.rankingChannelId = channel.id;
         await saveDB();
-        return interaction.reply({ content: `✅ Pomyślnie ustawiono kanał <#${channel.id}> do wysyłania codziennego rankingu!`, ephemeral: false });
+        return interaction.reply({ content: `Ustawiono kanał <#${channel.id}> do wysyłania codziennego rankingu.`, ephemeral: false });
       }
 
       if (commandName === 'moj_kanal') {
@@ -298,8 +296,8 @@ client.on('interactionCreate', async interaction => {
         const stage = options.getString('stage');
         const data = memoryDB.pickems.stages[stage];
 
-        if (data?.locked || memoryDB.pickems?.stages?.[stage]?.locked) {
-          return interaction.reply({ content: '❌ Ta faza została zamknięta przez administratora. Nie można już zmieniać typów.', ephemeral: true });
+        if (data?.locked) {
+          return interaction.reply({ content: 'Ta faza została zamknięta przez administratora.', ephemeral: true });
         }
 
         const isPlayoffs = stage === 'playoffs';
@@ -321,9 +319,8 @@ client.on('interactionCreate', async interaction => {
           );
         }
         return interaction.showModal(modal);
-      }
-
-      if (commandName === 'zamknijpickem') {
+                            }
+                if (commandName === 'zamknijpickem') {
         const stage = options.getString('stage');
         if (!memoryDB.pickems.stages[stage]) {
           memoryDB.pickems.stages[stage] = { locked: true, teams: [] };
@@ -331,13 +328,13 @@ client.on('interactionCreate', async interaction => {
           memoryDB.pickems.stages[stage].locked = true;
         }
         await saveDB();
-        return interaction.reply({ content: `🔒 Faza **${stage.toUpperCase()}** została zamknięta! Gracze nie mogą już edytować typów.` });
+        return interaction.reply({ content: `Faza **${stage.toUpperCase()}** została zamknięta.` });
       }
 
       if (commandName === 'dodajmecz') {
-        const tA = options.getString('druzyna_a'),
-          tB = options.getString('druzyna_b'),
-          fmt = options.getString('format');
+        const tA = options.getString('druzyna_a');
+        const tB = options.getString('druzyna_b');
+        const fmt = options.getString('format');
         const closeDate = parseWarsawDate(options.getString('data_zamkniecia'));
         if (!closeDate) return interaction.reply({ content: 'Błędna data (DD-MM-YYYY HH:mm).', ephemeral: true });
 
@@ -389,9 +386,10 @@ client.on('interactionCreate', async interaction => {
         const match = memoryDB.matches[mId];
         if (!match) return interaction.reply({ content: 'Nie znaleziono meczu.', ephemeral: true });
 
-        for (const [uId, bets] of Object.entries(memoryDB.bets)) {
+        for (const [, bets] of Object.entries(memoryDB.bets)) {
           const b = bets[mId];
           if (!b) continue;
+          const uId = Object.keys(memoryDB.bets).find(k => memoryDB.bets[k] === bets);
           if (!memoryDB.users[uId]) {
             memoryDB.users[uId] = { points: 0, matchStats: { total: 0, correct: 0 }, pickemStats: { total: 0, correct: 0 } };
           }
@@ -474,7 +472,7 @@ client.on('interactionCreate', async interaction => {
         }
 
         await saveDB();
-        return interaction.reply({ content: `Rozliczono Pick'Em dla ${stage} i zaktualizowano statystyki!` });
+        return interaction.reply({ content: `Rozliczono Pick'Em dla ${stage}.` });
       }
 
       if (commandName === 'resetranking') {
@@ -486,7 +484,8 @@ client.on('interactionCreate', async interaction => {
       if (interaction.customId === 'select_match_menu') {
         const mId = interaction.values[0].replace('bet_match_', '');
         const match = memoryDB.matches[mId];
-        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: 
+        if (!match || match.locked) return interaction.reply({ content: 'Mecz niedostępny.', ephemeral: true });
+
         const modal = new ModalBuilder()
           .setCustomId(`modal_bet_${mId}`)
           .setTitle(`Typ: ${match.details}`.slice(0, 45))
@@ -513,7 +512,7 @@ client.on('interactionCreate', async interaction => {
         const mId = interaction.customId.replace('modal_bet_', '');
         const match = memoryDB.matches[mId];
         if (!match || match.locked) {
-          return interaction.reply({ content: '❌ Ten mecz jest już zamknięty.', ephemeral: true });
+          return interaction.reply({ content: 'Ten mecz jest już zamknięty.', ephemeral: true });
         }
         const winner = interaction.fields.getTextInputValue('bet_winner').trim();
         const score = interaction.fields.getTextInputValue('bet_score').trim();
@@ -524,7 +523,7 @@ client.on('interactionCreate', async interaction => {
         await saveDB();
 
         return interaction.reply({
-          content: `✅ Zapisano typ na **${match.details}**: **${winner}** (${score})`,
+          content: `Zapisano typ na **${match.details}**: **${winner}** (${score})`,
           ephemeral: true
         });
       }
@@ -541,48 +540,38 @@ client.on('interactionCreate', async interaction => {
         await saveDB();
 
         return interaction.reply({
-          content: `✅ Zapisano Twoje typy Pick'Em dla fazy **${stage.toUpperCase()}**!`,
+          content: `Zapisano Twoje typy Pick'Em dla fazy **${stage.toUpperCase()}**.`,
           ephemeral: true
         });
       }
     }
   } catch (err) {
-    console.error('❌ Błąd obsługi interakcji:', err);
+    console.error('Błąd obsługi interakcji:', err);
     if (!interaction.replied && !interaction.deferred) {
-      await interaction.reply({ content: '❌ Wystąpił błąd podczas wykonywania tej akcji.', ephemeral: true }).catch(() => {});
+      await interaction.reply({ content: 'Wystąpił błąd podczas wykonywania tej akcji.', ephemeral: true }).catch(() => {});
     }
   }
 });
 
 process.on('unhandledRejection', err => {
-  console.error('❌ Nieobsłużone odrzucenie Promise:', err);
+  console.error('Nieobsłużone odrzucenie Promise:', err);
 });
 
 process.on('uncaughtException', err => {
-  console.error('❌ Nieobsłużony wyjątek:', err);
+  console.error('Nieobsłużony wyjątek:', err);
 });
 
 async function startBot() {
-  console.log('1️⃣ Startuję bota...');
-
-  try {
-    console.log('2️⃣ Łączę się z bazą danych...');
-    await Promise.race([
-      initDB(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout połączenia z bazą (15s)')), 15000))
-    ]);
-  } catch (err) {
-    console.error('❌ Problem z bazą przy starcie:', err.message);
-  }
+  await initDB();
 
   client.once('ready', async () => {
-    console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
+    console.log(`Bot ${client.user.tag} jest gotowy.`);
     const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
     try {
       await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: slashCommands });
-      console.log('✅ Zarejestrowano komendy Slash!');
+      console.log('Zarejestrowano komendy Slash.');
     } catch (err) {
-      console.error('❌ Błąd rejestracji komend:', err);
+      console.error('Błąd rejestracji komend:', err);
     }
 
     setInterval(async () => {
@@ -592,16 +581,16 @@ async function startBot() {
   });
 
   if (!process.env.DISCORD_TOKEN) {
-    console.error('❌ Brak DISCORD_TOKEN w zmiennych środowiskowych!');
+    console.error('Brak DISCORD_TOKEN w zmiennych środowiskowych.');
     return;
   }
 
-  console.log('3️⃣ Loguję się do Discorda...');
   try {
     await client.login(process.env.DISCORD_TOKEN);
   } catch (err) {
-    console.error('❌ Błąd logowania do Discorda (sprawdź DISCORD_TOKEN):', err);
+    console.error('Błąd logowania do Discorda:', err);
   }
 }
 
-startBot();                                                      
+startBot();
+          
