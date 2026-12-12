@@ -580,3 +580,112 @@ process.on('uncaughtException', err => {
 });
 
 client.login(process.env.DISCORD_TOKEN);
+        const modal = new ModalBuilder()
+          .setCustomId(`modal_bet_${mId}`)
+          .setTitle(`Typ: ${match.details}`.slice(0, 45))
+          .addComponents(
+            new ActionRowBuilder().addComponents(
+              new TextInputBuilder()
+                .setCustomId('bet_winner')
+                .setLabel('Zwycięzca meczu')
+                .setStyle(TextInputStyle.Short)
+                .setRequired(true)
+            ),
+            new ActionRowBuilder().addComponents(
+              new TextInputBuilder()
+                .setCustomId('bet_score')
+                .setLabel('Wynik (np. 2:0, 2:1)')
+                .setStyle(TextInputStyle.Short)
+                .setRequired(true)
+            )
+          );
+        return await interaction.showModal(modal);
+      }
+    } else if (interaction.isModalSubmit()) {
+      if (interaction.customId.startsWith('modal_bet_')) {
+        const mId = interaction.customId.replace('modal_bet_', '');
+        const match = memoryDB.matches[mId];
+        if (!match || match.locked) {
+          return interaction.reply({ content: '❌ Ten mecz jest już zamknięty.', ephemeral: true });
+        }
+        const winner = interaction.fields.getTextInputValue('bet_winner').trim();
+        const score = interaction.fields.getTextInputValue('bet_score').trim();
+        const userId = interaction.user.id;
+
+        if (!memoryDB.bets[userId]) memoryDB.bets[userId] = {};
+        memoryDB.bets[userId][mId] = { winner, score };
+        await saveDB();
+
+        return interaction.reply({
+          content: `✅ Zapisano typ na **${match.details}**: **${winner}** (${score})`,
+          ephemeral: true
+        });
+      }
+
+      if (interaction.customId.startsWith('modal_pickem_')) {
+        const stage = interaction.customId.replace('modal_pickem_', '');
+        const userId = interaction.user.id;
+        if (!memoryDB.pickems.userPicks[userId]) memoryDB.pickems.userPicks[userId] = {};
+        memoryDB.pickems.userPicks[userId][stage] = {
+          threeZero: interaction.fields.getTextInputValue('p_30').trim(),
+          zeroThree: interaction.fields.getTextInputValue('p_03').trim(),
+          advancing: interaction.fields.getTextInputValue('p_adv').trim()
+        };
+        await saveDB();
+
+        return interaction.reply({
+          content: `✅ Zapisano Twoje typy Pick'Em dla fazy **${stage.toUpperCase()}**!`,
+          ephemeral: true
+        });
+      }
+    }
+  } catch (err) {
+    console.error('❌ Błąd obsługi interakcji:', err);
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.reply({ content: '❌ Wystąpił błąd podczas wykonywania tej akcji.', ephemeral: true }).catch(() => {});
+    }
+  }
+});
+
+process.on('unhandledRejection', err => {
+  console.error('❌ Nieobsłużone odrzucenie Promise:', err);
+});
+
+process.on('uncaughtException', err => {
+  console.error('❌ Nieobsłużony wyjątek:', err);
+});
+
+async function startBot() {
+  await initDB();
+
+  client.once('ready', async () => {
+    const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
+    try {
+      await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: slashCommands });
+      console.log('✅ Zarejestrowano komendy Slash!');
+    } catch (err) {
+      console.error('❌ Błąd rejestracji komend:', err);
+    }
+
+    setInterval(async () => {
+      await checkAndLockMatches();
+      await checkDailyRanking();
+    }, 60000);
+
+    console.log(`✅ Bot ${client.user.tag} jest gotowy!`);
+  });
+
+  if (!process.env.DISCORD_TOKEN) {
+    console.error('❌ Brak DISCORD_TOKEN w zmiennych środowiskowych!');
+    return;
+  }
+
+  try {
+    await client.login(process.env.DISCORD_TOKEN);
+  } catch (err) {
+    console.error('❌ Błąd logowania do Discorda (sprawdź DISCORD_TOKEN):', err);
+  }
+}
+
+startBot();
+        
