@@ -588,17 +588,24 @@ async function startBot() {
     }, 60000);
   });
 
-  if (!process.env.DISCORD_TOKEN) {
+  const token = (process.env.DISCORD_TOKEN || '').trim();
+  console.log('Długość DISCORD_TOKEN:', token.length);
+
+  if (!token) {
     console.error('Brak DISCORD_TOKEN w zmiennych środowiskowych.');
     return;
   }
 
   console.log('Start: logowanie do Discorda...');
   try {
-    await client.login(process.env.DISCORD_TOKEN);
+    await Promise.race([
+      client.login(token),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout logowania do Discorda 15s')), 15000))
+    ]);
   } catch (err) {
-    console.error('Błąd logowania do Discorda:', err);
+    console.error('Błąd logowania do Discorda:', err.message || err);
   }
 }
 
 startBot();
+              
